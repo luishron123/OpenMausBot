@@ -406,8 +406,8 @@ describe("questions carried separately from a bounded handoff summary", () => {
       coordinator.tick();
       await settled;
       const cards = w.rows("work").filter((row) => row.card);
-      expect(sent.text.length).toBeLessThanOrEqual(12_000);
-      if (!fixture.privateReply) expect(sent.text).toBe(fixture.text.slice(0, 12_000));
+      // fork: the hand-off keeps the reply whole (read to the end), so the summary is not cut at 12,000 here.
+      if (!fixture.privateReply) expect(sent.text).toBe(fixture.text);
       if (fixture.question === undefined) {
         expect(parked).toEqual([]);
         expect(cards).toEqual([]);
