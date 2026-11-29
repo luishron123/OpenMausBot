@@ -80,6 +80,7 @@ const PROFILES = profiles();
 const CHIEF_ONLY_TOOLS = ["create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread"];
 const CHIEF_TARGET_TOOLS = ["propose_profile", "propose_model"];
 const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_bots) for a requested change to another bot in its section.";
+const CHIEF_SKILLS_TARGET = " A Chief of Staff may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const MAUSBOT_TOOLS = ["list_unread_notifications", "mark_notifications_read"];
 const BOARD_TOOLS = ["board_add", "board_list", "board_update"];
@@ -93,39 +94,39 @@ const FULL = "skills+shared+voice+x+team+images+hosting";
 
 /** Bytes when the budget was last set; a profile may move at most 2% either way (lower it to lock in a win). */
 const BUDGET_BASELINE: Record<string, number> = {
-  "default": 66597,
-  "voice": 67378,
-  "shared": 68862,
-  "shared+voice": 69643,
-  "skills": 69020,
-  "skills+voice": 69801,
-  "skills+shared": 71285,
-  "skills+shared+voice": 72066,
-  "non-chief": 58049,
-  "voice+non-chief": 58830,
-  "shared+non-chief": 60314,
-  "shared+voice+non-chief": 61095,
-  "skills+non-chief": 60472,
-  "skills+voice+non-chief": 61253,
-  "skills+shared+non-chief": 62737,
-  "skills+shared+voice+non-chief": 63518,
-  "skills+shared+voice+cloud-home": 71822,
-  "skills+shared+voice+non-chief+cloud-home": 63274,
-  "default+legacy-switches": 66597,
-  "default+mausbot": 67248,
-  "skills+shared+voice+mausbot": 72717,
-  "skills+shared+voice+x": 75905,
-  "skills+shared+voice+x+team": 75905,
-  "default+no-computer-pick": 65385,
-  "default+room": 61393,
-  "non-chief+room": 52845,
-  "skills+shared+voice+x+team+images": 77852,
-  "default+images": 68544,
-  "skills+shared+voice+x+team+images+hosting": 79776,
-  "default+hosting": 68521,
-  "default+tools-off": 61986,
-  "skills+shared+voice+x+team+board": 77960,
-  "default+room+board": 63448,
+  "default": 67203,
+  "voice": 67984,
+  "shared": 69468,
+  "shared+voice": 70249,
+  "skills": 70014,
+  "skills+voice": 70795,
+  "skills+shared": 72279,
+  "skills+shared+voice": 73060,
+  "non-chief": 58655,
+  "voice+non-chief": 59436,
+  "shared+non-chief": 60920,
+  "shared+voice+non-chief": 61701,
+  "skills+non-chief": 61078,
+  "skills+voice+non-chief": 61859,
+  "skills+shared+non-chief": 63343,
+  "skills+shared+voice+non-chief": 64124,
+  "skills+shared+voice+cloud-home": 72816,
+  "skills+shared+voice+non-chief+cloud-home": 63880,
+  "default+legacy-switches": 67203,
+  "default+mausbot": 67854,
+  "skills+shared+voice+mausbot": 73711,
+  "skills+shared+voice+x": 76899,
+  "skills+shared+voice+x+team": 76899,
+  "default+no-computer-pick": 65991,
+  "default+room": 61384,
+  "non-chief+room": 52836,
+  "skills+shared+voice+x+team+images": 78846,
+  "default+images": 69150,
+  "skills+shared+voice+x+team+images+hosting": 80770,
+  "default+hosting": 69127,
+  "default+tools-off": 62616,
+  "skills+shared+voice+x+team+board": 78891,
+  "default+room+board": 63376,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -227,7 +228,7 @@ describe("agents proxy tools/list golden", () => {
     for (const [name, profile] of Object.entries(PROFILES)) {
       for (const tool of toolsOf(wires[name]!)) {
         if (profile.env.OMB_CLOUD_HOME === "1" && (tool.name === "select_computer" || OWN_CLOUD_TOOLS.includes(tool.name))) continue;
-        if (profile.env.OMB_CHIEF_OF_STAFF === "0" && CHIEF_TARGET_TOOLS.includes(tool.name)) continue;
+        if (profile.env.OMB_CHIEF_OF_STAFF === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
         if (profile.env.OMB_MAUSBOT === "1" && MAUSBOT_TOOLS.includes(tool.name)) continue;
         if (profile.env.OMB_TEAM_BOARD === "1" && BOARD_TOOLS.includes(tool.name)) continue;
         expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
@@ -366,6 +367,14 @@ describe("agents proxy tools/list golden", () => {
           expect(browserProfile !== undefined, `${name}: ${chiefTool.name}`).toBe(chiefTool.name === "propose_profile");
           expected = { ...chiefTool, description: chiefTool.description.replace(CHIEF_PROFILE_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties } };
         }
+        if (chiefTool.name === "skill_manage") {
+          const { changes, action, ...properties } = chiefTool.inputSchema.properties as Record<string, { enum?: string[] }>;
+          expect(changes, `${name}: skill_manage`).toBeDefined();
+          expect(action!.enum, `${name}: skill_manage`).toContain("teammates");
+          expect(chiefTool.description).toContain(CHIEF_SKILLS_TARGET);
+          const ownActions = { ...action, enum: action!.enum!.filter((option) => option !== "teammates") };
+          expected = { ...chiefTool, description: chiefTool.description.replace(CHIEF_SKILLS_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties: { action: ownActions, ...properties } } };
+        }
         expect(JSON.stringify(tools.get(chiefTool.name)), `${name}: ${chiefTool.name}`).toBe(JSON.stringify(expected));
       }
       expect(chiefTools.find((tool) => tool.name === "propose_profile")!.description).toContain(CHIEF_PROFILE_TARGET);
@@ -381,7 +390,7 @@ describe("agents proxy tools/list golden", () => {
     const names = (name: string) => toolsOf(wires[name]!).map((tool) => tool.name);
     expect(names("default+no-computer-pick")).toEqual(names("default").filter((tool) => tool !== "select_computer"));
     for (const name of ["default", "non-chief"]) {
-      expect(names(`${name}+room`), name).toEqual(names(name).filter((tool) => !["select_computer", "wait_until", "list_waits", "cancel_wait", "check_back", "burst", "rename_thread", "set_main_thread"].includes(tool)));
+      expect(names(`${name}+room`), name).toEqual(names(name).filter((tool) => !["select_computer", "wait_until", "list_waits", "cancel_wait", "check_back", "burst", "rename_thread", "set_main_thread", "chat_folders"].includes(tool)));
     }
     for (const [name, profile] of Object.entries(PROFILES)) {
       expect(names(name).includes("select_computer"), name).toBe(profile.env.OMB_COMPUTER_SELECTION === "1");
